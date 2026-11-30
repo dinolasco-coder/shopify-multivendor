@@ -30,6 +30,11 @@ import { ensureVendorCollection } from "../services/collections.server";
 import { listMarketplaceProducts } from "../services/products.server";
 import type { VendorStatus } from "../constants";
 import { COMMISSION_ENABLED } from "../utils/commission-flag";
+import { resolveVendorPortalShop } from "../services/portal-shop.server";
+
+function shopDisplayLabel(shop: string) {
+  return shop.replace(/\.myshopify\.com$/i, "");
+}
 
 function appBaseUrl(request: Request) {
   return (
@@ -72,12 +77,18 @@ function buildInviteKit(input: {
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
   const { session, admin } = await authenticate.admin(request);
-  const vendors = await listVendors(session.shop);
+  const portalShop = await resolveVendorPortalShop();
+  const marketplaceShop = portalShop ?? session.shop;
+  const portalShopMismatch = Boolean(
+    portalShop && session.shop !== portalShop,
+  );
+
+  const vendors = await listVendors(marketplaceShop);
   for (const v of vendors) {
     await ensureVendorSlug(v);
   }
-  const refreshed = await listVendors(session.shop);
-  const settings = await getOrCreateSettings(session.shop);
+  const refreshed = await listVendors(marketplaceShop);
+  const settings = await getOrCreateSettings(marketplaceShop);
   const appUrl = appBaseUrl(request);
 
   const products = await listMarketplaceProducts(admin, { first: 100 }).catch(
@@ -96,15 +107,32 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     appUrl,
     productCountByVendor,
     sellerLoginUrl: `${appUrl}/vendor/login`,
+    marketplaceShop,
+    adminShop: session.shop,
+    portalShopMismatch,
   };
 };
 
 export const action = async ({ request }: ActionFunctionArgs) => {
   const { session, admin } = await authenticate.admin(request);
+  const portalShop = await resolveVendorPortalShop();
+  const marketplaceShop = portalShop ?? session.shop;
+  const portalShopMismatch = Boolean(
+    portalShop && session.shop !== portalShop,
+  );
+
   const form = await request.formData();
   const intent = String(form.get("intent") || "");
   const baseUrl = appBaseUrl(request);
-  const shopLabel = session.shop.replace(/\.myshopify\.com$/i, "");
+  const shopLabel = shopDisplayLabel(marketplaceShop);
+
+  if (portalShopMismatch && intent !== "unknown") {
+    return {
+      error:
+        `Seller actions must be done from ${marketplaceShop} Admin (Apps → Multi-vendor), not ${session.shop}. ` +
+        "Switch stores in Shopify admin, then open Sellers again.",
+    };
+  }
 
   if (intent === "invite") {
     const name = String(form.get("name") || "").trim();
@@ -118,7 +146,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
       };
     }
 
-    const existing = await getVendorByEmail(session.shop, email);
+    const existing = await getVendorByEmail(marketplaceShop, email);
     if (existing) {
       return {
         error:
@@ -126,13 +154,17 @@ export const action = async ({ request }: ActionFunctionArgs) => {
       };
     }
 
-    const settings = await getOrCreateSettings(session.shop);
+    const settings = await getOrCreateSettings(marketplaceShop);
     const onOtherShop = await getVendorByEmailAnyShop(email);
     let vendor;
-    if (onOtherShop && onOtherShop.shop !== session.shop) {
-      const slug = await allocateVendorSlug(session.shop, name, onOtherShop.id);
+    if (onOtherShop && onOtherShop.shop !== marketplaceShop) {
+      const slug = await allocateVendorSlug(
+        marketplaceShop,
+        name,
+        onOtherShop.id,
+      );
       vendor = await updateVendor(onOtherShop.id, {
-        shop: session.shop,
+        shop: marketplaceShop,
         name,
         passwordHash: hashPassword(password),
         slug,
@@ -144,7 +176,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
       });
     } else {
       vendor = await createVendor({
-        shop: session.shop,
+        shop: marketplaceShop,
         name,
         email,
         passwordHash: hashPassword(password),
@@ -162,7 +194,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
       email,
       password,
       loginUrl: sellerLoginUrl(baseUrl, slug),
-      shop: session.shop,
+      shop: marketplaceShop,
       shopLabel,
     });
 
@@ -177,7 +209,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     const vendorId = String(form.get("vendorId") || "");
     const status = String(form.get("status") || "") as VendorStatus;
     const vendor = await getVendorById(vendorId);
-    if (!vendor || vendor.shop !== session.shop) {
+    if (!vendor || vendor.shop !== marketplaceShop) {
       return { error: "Seller not found." };
     }
 
@@ -203,7 +235,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     const commissionPercent = Number(form.get("commissionPercent"));
     const commissionFlat = Number(form.get("commissionFlat") || 0);
     const vendor = await getVendorById(vendorId);
-    if (!vendor || vendor.shop !== session.shop) {
+    if (!vendor || vendor.shop !== marketplaceShop) {
       return { error: "Seller not found." };
     }
     if (
@@ -223,7 +255,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
   if (intent === "delete") {
     const vendorId = String(form.get("vendorId") || "");
     const vendor = await getVendorById(vendorId);
-    if (!vendor || vendor.shop !== session.shop) {
+    if (!vendor || vendor.shop !== marketplaceShop) {
       return { error: "Seller not found." };
     }
     await deleteVendor(vendorId);
@@ -233,7 +265,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
   if (intent === "resetPassword") {
     const vendorId = String(form.get("vendorId") || "");
     const vendor = await getVendorById(vendorId);
-    if (!vendor || vendor.shop !== session.shop) {
+    if (!vendor || vendor.shop !== marketplaceShop) {
       return { error: "Seller not found." };
     }
 
@@ -248,7 +280,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
       email: vendor.email,
       password: temporaryPassword,
       loginUrl: sellerLoginUrl(baseUrl, slug),
-      shop: session.shop,
+      shop: marketplaceShop,
       shopLabel,
     });
 
@@ -381,8 +413,16 @@ const styles = `
 `;
 
 export default function VendorsPage() {
-  const { vendors, settings, appUrl, productCountByVendor, sellerLoginUrl } =
-    useLoaderData<typeof loader>();
+  const {
+    vendors,
+    settings,
+    appUrl,
+    productCountByVendor,
+    sellerLoginUrl,
+    marketplaceShop,
+    adminShop,
+    portalShopMismatch,
+  } = useLoaderData<typeof loader>();
   const actionData = useActionData<typeof action>();
   const navigation = useNavigation();
   const busy = navigation.state !== "idle";
@@ -428,6 +468,12 @@ export default function VendorsPage() {
               {COMMISSION_ENABLED
                 ? "Add sellers, set commissions, and manage their profiles"
                 : "Add sellers and manage their profiles"}
+              {marketplaceShop ? (
+                <>
+                  {" "}
+                  · Marketplace: {shopDisplayLabel(marketplaceShop)}
+                </>
+              ) : null}
             </p>
           </div>
           <div className="nx-sellers__actions">
@@ -438,11 +484,20 @@ export default function VendorsPage() {
               type="button"
               className="nx-btn nx-btn--primary"
               onClick={() => setShowInvite((v) => !v)}
+              disabled={portalShopMismatch}
             >
               + Add a seller
             </button>
           </div>
         </div>
+
+        {portalShopMismatch && (
+          <div className="nx-banner err">
+            You opened this app on <strong>{adminShop}</strong>, but the seller
+            portal is tied to <strong>{marketplaceShop}</strong>. Switch to that
+            store in Shopify admin, then Apps → Multi-vendor → Sellers.
+          </div>
+        )}
 
         {actionData && "error" in actionData && actionData.error && (
           <div className="nx-banner err">{actionData.error}</div>
