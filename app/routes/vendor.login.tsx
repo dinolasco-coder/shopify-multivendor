@@ -15,7 +15,10 @@ import {
   Text,
   TextField,
 } from "@shopify/polaris";
-import { getVendorByEmail } from "../models/vendor.server";
+import {
+  getVendorByEmail,
+  getVendorByEmailAnyShop,
+} from "../models/vendor.server";
 import { verifyPassword } from "../services/password.server";
 import {
   getVendorSessionToken,
@@ -94,6 +97,16 @@ export const action = async ({ request }: ActionFunctionArgs) => {
   }
 
   const vendor = await getVendorByEmail(portalShop, email);
+  if (!vendor) {
+    const elsewhere = await getVendorByEmailAnyShop(email);
+    if (elsewhere && elsewhere.shop !== portalShop) {
+      return {
+        error:
+          "This email is not on this store yet. Ask the admin to invite you again from InabelMarket Admin → Sellers (same email).",
+      };
+    }
+  }
+
   if (
     !vendor ||
     !vendor.passwordHash ||

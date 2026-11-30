@@ -20,7 +20,9 @@ import {
   listVendors,
   updateVendor,
   getVendorByEmail,
+  getVendorByEmailAnyShop,
   getVendorById,
+  allocateVendorSlug,
 } from "../models/vendor.server";
 import { getOrCreateSettings } from "../models/settings.server";
 import { hashPassword } from "../services/password.server";
@@ -125,17 +127,34 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     }
 
     const settings = await getOrCreateSettings(session.shop);
-    const vendor = await createVendor({
-      shop: session.shop,
-      name,
-      email,
-      passwordHash: hashPassword(password),
-      commissionPercent: Number.isFinite(commission)
-        ? commission
-        : settings.defaultCommissionPercent,
-      commissionFlat: settings.defaultCommissionFlat ?? 0,
-      status: "pending",
-    });
+    const onOtherShop = await getVendorByEmailAnyShop(email);
+    let vendor;
+    if (onOtherShop && onOtherShop.shop !== session.shop) {
+      const slug = await allocateVendorSlug(session.shop, name, onOtherShop.id);
+      vendor = await updateVendor(onOtherShop.id, {
+        shop: session.shop,
+        name,
+        passwordHash: hashPassword(password),
+        slug,
+        commissionPercent: Number.isFinite(commission)
+          ? commission
+          : settings.defaultCommissionPercent,
+        commissionFlat: settings.defaultCommissionFlat ?? 0,
+        status: "pending",
+      });
+    } else {
+      vendor = await createVendor({
+        shop: session.shop,
+        name,
+        email,
+        passwordHash: hashPassword(password),
+        commissionPercent: Number.isFinite(commission)
+          ? commission
+          : settings.defaultCommissionPercent,
+        commissionFlat: settings.defaultCommissionFlat ?? 0,
+        status: "pending",
+      });
+    }
 
     const slug = await ensureVendorSlug(vendor);
     const inviteKit = buildInviteKit({

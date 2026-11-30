@@ -65,6 +65,13 @@ export async function getVendorByEmail(shop: string, email: string) {
   });
 }
 
+export async function getVendorByEmailAnyShop(email: string) {
+  return prisma.vendor.findFirst({
+    where: { email: email.toLowerCase() },
+    orderBy: { createdAt: "desc" },
+  });
+}
+
 export async function getVendorByGoogleId(shop: string, googleId: string) {
   return prisma.vendor.findFirst({
     where: { shop, googleId },
@@ -116,6 +123,7 @@ export async function updateVendor(
     payoutBankBic?: string | null;
     payoutNotes?: string | null;
     googleId?: string | null;
+    shop?: string;
   },
 ) {
   return prisma.vendor.update({ where: { id }, data });
