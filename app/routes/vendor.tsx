@@ -43,9 +43,15 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   const portalShop = await resolveVendorPortalShop();
   if (portalShop && result.vendor.shop !== portalShop) {
     const clearCookie = await endVendorSession(request);
-    throw redirect("/vendor/login", {
-      headers: { "Set-Cookie": clearCookie },
-    });
+    throw redirect(
+      "/vendor/login?error=" +
+        encodeURIComponent(
+          "This account belongs to a different store. Sign in with the email registered for this marketplace, or contact the admin.",
+        ),
+      {
+        headers: { "Set-Cookie": clearCookie },
+      },
+    );
   }
 
   if (
