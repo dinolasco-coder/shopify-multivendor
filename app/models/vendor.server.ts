@@ -65,14 +65,6 @@ export async function getVendorByEmail(shop: string, email: string) {
   });
 }
 
-/** Same email on a different shop (misconfigured portal / old registration). */
-export async function findVendorsByEmail(email: string) {
-  return prisma.vendor.findMany({
-    where: { email: email.toLowerCase() },
-    select: { shop: true, status: true, googleId: true, passwordHash: true },
-  });
-}
-
 export async function getVendorByGoogleId(shop: string, googleId: string) {
   return prisma.vendor.findFirst({
     where: { shop, googleId },

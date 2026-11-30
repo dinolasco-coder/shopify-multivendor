@@ -15,10 +15,7 @@ import {
   Text,
   TextField,
 } from "@shopify/polaris";
-import {
-  findVendorsByEmail,
-  getVendorByEmail,
-} from "../models/vendor.server";
+import { getVendorByEmail } from "../models/vendor.server";
 import { verifyPassword } from "../services/password.server";
 import {
   getVendorSessionToken,
@@ -97,35 +94,11 @@ export const action = async ({ request }: ActionFunctionArgs) => {
   }
 
   const vendor = await getVendorByEmail(portalShop, email);
-  if (!vendor) {
-    const others = await findVendorsByEmail(email);
-    if (others.length > 0) {
-      recordFailedAttempt(
-        key,
-        LOGIN_MAX_ATTEMPTS,
-        LOGIN_WINDOW_MS,
-        LOGIN_LOCK_MS,
-      );
-      return {
-        error:
-          "No seller account for this email on this store. Your account may have been created under a wrong store setting — ask the admin to re-invite you from Shopify → Sellers.",
-      };
-    }
-  }
-
-  const passwordOk =
-    vendor &&
-    vendor.passwordHash &&
-    verifyPassword(password, vendor.passwordHash);
-
-  if (!passwordOk) {
-    if (vendor?.googleId) {
-      return {
-        error:
-          "This account uses Google sign-in. Click Continue with Google, or set a password from Account after you sign in.",
-      };
-    }
-
+  if (
+    !vendor ||
+    !vendor.passwordHash ||
+    !verifyPassword(password, vendor.passwordHash)
+  ) {
     const afterFail = recordFailedAttempt(
       key,
       LOGIN_MAX_ATTEMPTS,

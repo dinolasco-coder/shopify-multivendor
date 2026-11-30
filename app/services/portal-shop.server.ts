@@ -13,18 +13,7 @@ export function normalizeShopDomain(shop: string): string {
  */
 export async function resolveVendorPortalShop(): Promise<string | null> {
   const fromEnv = process.env.VENDOR_PORTAL_SHOP?.trim();
-  if (fromEnv) {
-    const normalized = normalizeShopDomain(fromEnv);
-    if (!normalized.endsWith(".myshopify.com")) {
-      console.error(
-        `VENDOR_PORTAL_SHOP must be a myshopify.com domain (got "${fromEnv}" → "${normalized}"). ` +
-          `Example: inabelmarketbuhi.myshopify.com`,
-      );
-      // Fall through to session lookup instead of locking logins to a bad domain.
-    } else {
-      return normalized;
-    }
-  }
+  if (fromEnv) return normalizeShopDomain(fromEnv);
 
   const shops = await prisma.session.findMany({
     select: { shop: true },
