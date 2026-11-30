@@ -17,6 +17,7 @@ import {
   updateVendorProductInventory,
 } from "../services/products.server";
 import { fromProductPathId, toProductPathId } from "../utils/product-id";
+import { formatMoney } from "../utils/money";
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
   const result = await requireApprovedVendor(request);
@@ -167,7 +168,9 @@ export default function VendorProducts() {
           title: p.title,
           status: p.status,
           stock: variant?.inventoryQuantity ?? p.totalInventory ?? 0,
-          price: variant?.price ? `$${variant.price}` : "—",
+          price: variant?.price
+            ? formatMoney(Number(variant.price))
+            : "—",
           image: p.featuredImage?.url || null,
           pathId: toProductPathId(p.id),
           inventoryItemId: variant?.inventoryItem?.id ?? null,
