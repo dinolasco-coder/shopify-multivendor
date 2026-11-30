@@ -36,27 +36,35 @@ function appBaseUrl(request: Request) {
   );
 }
 
+function sellerLoginUrl(baseUrl: string, slug?: string) {
+  const root = `${baseUrl}/vendor/login`;
+  if (!slug) return root;
+  return `${root}?seller=${encodeURIComponent(slug)}`;
+}
+
 function buildInviteKit(input: {
   name: string;
   email: string;
   password: string;
-  portalUrl: string;
+  loginUrl: string;
+  shop: string;
   shopLabel: string;
 }) {
   return [
     `You're invited to sell on ${input.shopLabel}.`,
+    `Store: ${input.shop}`,
     ``,
-    `Login link: ${input.portalUrl}`,
+    `Seller login: ${input.loginUrl}`,
     `Email: ${input.email}`,
     `Temporary password: ${input.password}`,
     ``,
     `Steps:`,
-    `1. Open the login link`,
-    `2. Sign in with the email and temporary password`,
-    `3. Wait until the store admin Approves your account`,
-    `4. After approval, you can add products`,
+    `1. Open the seller login link (not the storefront)`,
+    `2. Sign in with the email and temporary password above`,
+    `3. Wait until the store admin approves your account`,
+    `4. After approval, add products from the seller portal`,
     ``,
-    `Hi ${input.name} - welcome!`,
+    `Hi ${input.name} — welcome!`,
   ].join("\n");
 }
 
@@ -130,12 +138,12 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     });
 
     const slug = await ensureVendorSlug(vendor);
-    const portalUrl = `${baseUrl}/vendor/u/${slug}`;
     const inviteKit = buildInviteKit({
       name,
       email,
       password,
-      portalUrl,
+      loginUrl: sellerLoginUrl(baseUrl, slug),
+      shop: session.shop,
       shopLabel,
     });
 
@@ -216,12 +224,12 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     });
 
     const slug = await ensureVendorSlug(vendor);
-    const portalUrl = `${baseUrl}/vendor/u/${slug}`;
     const inviteKit = buildInviteKit({
       name: vendor.name,
       email: vendor.email,
       password: temporaryPassword,
-      portalUrl,
+      loginUrl: sellerLoginUrl(baseUrl, slug),
+      shop: session.shop,
       shopLabel,
     });
 
