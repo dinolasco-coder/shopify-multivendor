@@ -100,6 +100,12 @@ export const action = async ({ request }: ActionFunctionArgs) => {
   if (!vendor) {
     const elsewhere = await getVendorByEmailAnyShop(email);
     if (elsewhere && elsewhere.shop !== portalShop) {
+      recordFailedAttempt(
+        key,
+        LOGIN_MAX_ATTEMPTS,
+        LOGIN_WINDOW_MS,
+        LOGIN_LOCK_MS,
+      );
       return {
         error:
           "This email is not on this store yet. Ask the admin to invite you again from InabelMarket Admin → Sellers (same email).",
@@ -107,11 +113,19 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     }
   }
 
-  if (
-    !vendor ||
-    !vendor.passwordHash ||
-    !verifyPassword(password, vendor.passwordHash)
-  ) {
+  const passwordOk =
+    vendor &&
+    vendor.passwordHash &&
+    verifyPassword(password, vendor.passwordHash);
+
+  if (!passwordOk) {
+    if (vendor?.googleId) {
+      return {
+        error:
+          "This account uses Google sign-in. Click Continue with Google, or set a password from Account after you sign in.",
+      };
+    }
+
     const afterFail = recordFailedAttempt(
       key,
       LOGIN_MAX_ATTEMPTS,
