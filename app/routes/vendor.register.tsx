@@ -101,6 +101,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
   const name = String(form.get("name") || "").trim();
   const email = String(form.get("email") || "").trim().toLowerCase();
   const password = String(form.get("password") || "");
+  const passwordConfirm = String(form.get("passwordConfirm") || "");
 
   if (!name || !email || password.length < 8) {
     recordFailedAttempt(
@@ -112,6 +113,26 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     return {
       error: "Business name, email, and password (8+ chars) are required.",
     };
+  }
+
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    recordFailedAttempt(
+      key,
+      REGISTER_MAX_ATTEMPTS,
+      REGISTER_WINDOW_MS,
+      REGISTER_LOCK_MS,
+    );
+    return { error: "Enter a valid email address." };
+  }
+
+  if (password !== passwordConfirm) {
+    recordFailedAttempt(
+      key,
+      REGISTER_MAX_ATTEMPTS,
+      REGISTER_WINDOW_MS,
+      REGISTER_LOCK_MS,
+    );
+    return { error: "Password and confirmation do not match." };
   }
 
   const existing = await getVendorByEmail(portalShop, email);
@@ -164,6 +185,7 @@ export default function VendorRegister() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [passwordConfirm, setPasswordConfirm] = useState("");
   const blocked = !registrationOpen || Boolean(loaderError);
 
   return (
@@ -205,9 +227,10 @@ export default function VendorRegister() {
             <input type="hidden" name="name" value={name} />
             <input type="hidden" name="email" value={email} />
             <input type="hidden" name="password" value={password} />
+            <input type="hidden" name="passwordConfirm" value={passwordConfirm} />
             <BlockStack gap="400">
               <TextField
-                label="Store name"
+                label="Business name"
                 value={name}
                 onChange={setName}
                 autoComplete="organization"
@@ -231,6 +254,15 @@ export default function VendorRegister() {
                 autoComplete="new-password"
                 placeholder="Password"
                 helpText="At least 8 characters"
+                disabled={blocked}
+              />
+              <TextField
+                label="Confirm password"
+                type="password"
+                value={passwordConfirm}
+                onChange={setPasswordConfirm}
+                autoComplete="new-password"
+                placeholder="Confirm password"
                 disabled={blocked}
               />
               <Button

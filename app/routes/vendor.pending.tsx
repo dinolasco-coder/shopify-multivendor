@@ -1,6 +1,6 @@
 import type { LoaderFunctionArgs } from "react-router";
-import { useLoaderData } from "react-router";
-import { Banner, BlockStack, Card, Page, Text } from "@shopify/polaris";
+import { Link, useLoaderData } from "react-router";
+import { Banner, BlockStack, Button, Card, List, Page, Text } from "@shopify/polaris";
 import { authenticateVendor } from "../services/vendor-auth.server";
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
@@ -20,9 +20,14 @@ export default function VendorPending() {
         : "critical";
 
   return (
-    <Page title="Account status">
+    <Page
+      title="Account status"
+      secondaryActions={[
+        { content: "Log out", url: "/vendor/logout" },
+      ]}
+    >
       <Card>
-        <BlockStack gap="300">
+        <BlockStack gap="400">
           <Banner tone={tone}>
             <p>
               Thanks, <strong>{vendor.name}</strong>. Your account is{" "}
@@ -33,10 +38,27 @@ export default function VendorPending() {
             Shop: {vendor.shop}
           </Text>
           {vendor.status === "pending" && (
-            <Text as="p">
-              Please wait for the store admin to approve you. After approval,
-              you can add products from this portal.
-            </Text>
+            <BlockStack gap="200">
+              <Text as="p" fontWeight="semibold">
+                What happens next
+              </Text>
+              <List type="number">
+                <List.Item>
+                  InabelMarket admin reviews your seller application.
+                </List.Item>
+                <List.Item>
+                  You receive access to add products once you are approved.
+                </List.Item>
+                <List.Item>
+                  After approval, open <strong>Payouts</strong> and add GCash or
+                  bank details (exact legal name for GCash).
+                </List.Item>
+              </List>
+              <Text as="p" tone="subdued">
+                Check back later or wait for a message from the store admin. You
+                can log out and sign in again anytime.
+              </Text>
+            </BlockStack>
           )}
           {vendor.status === "rejected" && (
             <Text as="p">
@@ -51,10 +73,18 @@ export default function VendorPending() {
             </Text>
           )}
           {vendor.status === "approved" && (
-            <Text as="p">
-              You are approved. <a href="/vendor">Go to your dashboard</a>.
-            </Text>
+            <BlockStack gap="300">
+              <Text as="p">You are approved — you can use the seller portal.</Text>
+              <Button url="/vendor" variant="primary">
+                Go to dashboard
+              </Button>
+            </BlockStack>
           )}
+          <div>
+            <Link to="/vendor/logout" className="vendor-auth-link">
+              Log out
+            </Link>
+          </div>
         </BlockStack>
       </Card>
     </Page>
