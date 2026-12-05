@@ -446,7 +446,9 @@ export default function VendorsPage() {
       return (
         vendor.name.toLowerCase().includes(q) ||
         vendor.email.toLowerCase().includes(q) ||
-        (vendor.slug || "").toLowerCase().includes(q)
+        (vendor.slug || "").toLowerCase().includes(q) ||
+        (vendor.contactName || "").toLowerCase().includes(q) ||
+        (vendor.address || "").toLowerCase().includes(q)
       );
     });
   }, [vendors, query, tab, productCountByVendor]);
@@ -643,6 +645,28 @@ export default function VendorsPage() {
                               {vendor.name}
                             </button>
                             <p className="nx-secondary">{vendor.email}</p>
+                            {open &&
+                            (vendor.contactName || vendor.address) ? (
+                              <div
+                                className="nx-secondary"
+                                style={{
+                                  marginTop: 8,
+                                  fontSize: 12,
+                                  whiteSpace: "pre-wrap",
+                                }}
+                              >
+                                {vendor.contactName ? (
+                                  <div>
+                                    <strong>Contact:</strong> {vendor.contactName}
+                                  </div>
+                                ) : null}
+                                {vendor.address ? (
+                                  <div>
+                                    <strong>Address:</strong> {vendor.address}
+                                  </div>
+                                ) : null}
+                              </div>
+                            ) : null}
                             {open && (
                               <div className="nx-row-actions">
                                 <CopyButton label="Copy portal link" text={portalUrl} />

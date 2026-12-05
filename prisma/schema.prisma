@@ -44,6 +44,8 @@ model Vendor {
   shopifyCollectionId String?
   shopifyCollectionHandle String?
   bio                String?
+  contactName        String?            // owner / primary contact (optional)
+  address            String?            // business or pickup address (optional)
   payoutMethod       String?            // gcash | bank | other
   payoutAccountName  String?
   payoutAccountNumber String?

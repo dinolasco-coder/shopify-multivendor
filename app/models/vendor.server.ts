@@ -92,6 +92,8 @@ export async function createVendor(data: {
   email: string;
   passwordHash: string;
   googleId?: string | null;
+  contactName?: string | null;
+  address?: string | null;
   commissionPercent?: number;
   commissionFlat?: number;
   status?: VendorStatus;
@@ -105,6 +107,8 @@ export async function createVendor(data: {
       email: data.email.toLowerCase(),
       passwordHash: data.passwordHash,
       googleId: data.googleId ?? null,
+      contactName: data.contactName?.trim() || null,
+      address: data.address?.trim() || null,
       commissionPercent: data.commissionPercent ?? 10,
       commissionFlat: data.commissionFlat ?? 0,
       status: data.status ?? "pending",
@@ -122,6 +126,8 @@ export async function updateVendor(
     shopifyCollectionId?: string | null;
     shopifyCollectionHandle?: string | null;
     bio?: string | null;
+    contactName?: string | null;
+    address?: string | null;
     passwordHash?: string;
     slug?: string;
     email?: string;

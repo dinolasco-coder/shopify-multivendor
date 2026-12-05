@@ -102,6 +102,8 @@ export const action = async ({ request }: ActionFunctionArgs) => {
   const email = String(form.get("email") || "").trim().toLowerCase();
   const password = String(form.get("password") || "");
   const passwordConfirm = String(form.get("passwordConfirm") || "");
+  const contactName = String(form.get("contactName") || "").trim();
+  const address = String(form.get("address") || "").trim();
 
   if (!name || !email || password.length < 8) {
     recordFailedAttempt(
@@ -159,6 +161,8 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     name,
     email,
     passwordHash: hashPassword(password),
+    contactName: contactName || null,
+    address: address || null,
     commissionPercent: settings.defaultCommissionPercent,
     commissionFlat: settings.defaultCommissionFlat ?? 0,
     status: "pending",
@@ -186,6 +190,8 @@ export default function VendorRegister() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [passwordConfirm, setPasswordConfirm] = useState("");
+  const [contactName, setContactName] = useState("");
+  const [address, setAddress] = useState("");
   const blocked = !registrationOpen || Boolean(loaderError);
 
   return (
@@ -228,6 +234,8 @@ export default function VendorRegister() {
             <input type="hidden" name="email" value={email} />
             <input type="hidden" name="password" value={password} />
             <input type="hidden" name="passwordConfirm" value={passwordConfirm} />
+            <input type="hidden" name="contactName" value={contactName} />
+            <input type="hidden" name="address" value={address} />
             <BlockStack gap="400">
               <TextField
                 label="Business name"
@@ -244,6 +252,23 @@ export default function VendorRegister() {
                 onChange={setEmail}
                 autoComplete="email"
                 placeholder="Email"
+                disabled={blocked}
+              />
+              <TextField
+                label="Contact name"
+                value={contactName}
+                onChange={setContactName}
+                autoComplete="name"
+                placeholder="Owner or primary contact (optional)"
+                disabled={blocked}
+              />
+              <TextField
+                label="Business address"
+                value={address}
+                onChange={setAddress}
+                multiline={3}
+                autoComplete="street-address"
+                placeholder="Street, barangay, city, province (optional)"
                 disabled={blocked}
               />
               <TextField

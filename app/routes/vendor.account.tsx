@@ -19,6 +19,8 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   return {
     name: v.name,
     email: v.email,
+    contactName: v.contactName ?? "",
+    address: v.address ?? "",
     hasGoogle: Boolean(v.googleId),
     hasPasswordLogin: Boolean(v.passwordHash),
   };
@@ -34,8 +36,10 @@ export const action = async ({ request }: ActionFunctionArgs) => {
   if (intent === "updateProfile") {
     const name = String(form.get("name") || "").trim();
     const email = String(form.get("email") || "").trim().toLowerCase();
+    const contactName = String(form.get("contactName") || "").trim();
+    const address = String(form.get("address") || "").trim();
     if (!name || !email) {
-      return { error: "Name and email are required." };
+      return { error: "Business name and email are required." };
     }
     if (email !== result.vendor.email) {
       const taken = await getVendorByEmail(result.vendor.shop, email);
@@ -43,7 +47,12 @@ export const action = async ({ request }: ActionFunctionArgs) => {
         return { error: "That email is already used by another seller." };
       }
     }
-    await updateVendor(result.vendor.id, { name, email });
+    await updateVendor(result.vendor.id, {
+      name,
+      email,
+      contactName: contactName || null,
+      address: address || null,
+    });
     return { ok: true, message: "Profile saved." };
   }
 
@@ -97,7 +106,8 @@ const labelStyle = {
 };
 
 export default function VendorAccount() {
-  const { name, email, hasGoogle } = useLoaderData<typeof loader>();
+  const { name, email, contactName, address, hasGoogle } =
+    useLoaderData<typeof loader>();
   const actionData = useActionData<typeof action>();
   const navigation = useNavigation();
   const busy = navigation.state !== "idle";
@@ -173,6 +183,36 @@ export default function VendorAccount() {
                 defaultValue={email}
                 required
                 style={fieldStyle}
+              />
+            </div>
+            <div>
+              <label htmlFor="vendor-account-contact" style={labelStyle}>
+                Contact name
+              </label>
+              <input
+                id="vendor-account-contact"
+                name="contactName"
+                defaultValue={contactName}
+                autoComplete="name"
+                placeholder="Owner or primary contact"
+                style={fieldStyle}
+              />
+            </div>
+            <div style={{ gridColumn: "1 / -1" }}>
+              <label htmlFor="vendor-account-address" style={labelStyle}>
+                Business address
+              </label>
+              <textarea
+                id="vendor-account-address"
+                name="address"
+                defaultValue={address}
+                rows={3}
+                placeholder="Street, barangay, city, province"
+                style={{
+                  ...fieldStyle,
+                  resize: "vertical",
+                  fontFamily: "inherit",
+                }}
               />
             </div>
           </div>
