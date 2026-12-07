@@ -414,22 +414,40 @@ export async function buildVendorReport(
   period: ReportPeriod,
 ) {
   const { start, end, label } = getReportPeriodRange(period);
-  const attributions = await prisma.orderAttribution.findMany({
-    where: {
-      vendorId,
-      createdAt: { gte: start, lte: end },
-    },
-    select: {
-      subtotal: true,
-      currency: true,
-      shopifyOrderId: true,
-      createdAt: true,
-    },
-  });
+  const durationMs = end.getTime() - start.getTime();
+  const prevEnd = new Date(start.getTime() - 1);
+  const prevStart = new Date(prevEnd.getTime() - durationMs);
+
+  const attributionSelect = {
+    subtotal: true,
+    currency: true,
+    shopifyOrderId: true,
+    createdAt: true,
+  } as const;
+
+  const [attributions, prevAttributions] = await Promise.all([
+    prisma.orderAttribution.findMany({
+      where: { vendorId, createdAt: { gte: start, lte: end } },
+      select: attributionSelect,
+    }),
+    prisma.orderAttribution.findMany({
+      where: { vendorId, createdAt: { gte: prevStart, lte: prevEnd } },
+      select: { subtotal: true, shopifyOrderId: true },
+    }),
+  ]);
 
   const revenue = attributions.reduce((s, r) => s + r.subtotal, 0);
   const orderIds = [...new Set(attributions.map((a) => a.shopifyOrderId))];
   const currency = attributions[0]?.currency ?? "PHP";
+
+  const previousRevenue = prevAttributions.reduce((s, r) => s + r.subtotal, 0);
+  const previousOrderCount = new Set(
+    prevAttributions.map((a) => a.shopifyOrderId),
+  ).size;
+  const salesChangePercent =
+    previousRevenue > 0
+      ? ((revenue - previousRevenue) / previousRevenue) * 100
+      : null;
 
   const emails = new Set<string>();
   await Promise.all(
@@ -470,10 +488,13 @@ export async function buildVendorReport(
     if (String(p.status || "").toUpperCase() === "ACTIVE") productsActive += 1;
   }
 
-  const byDay = new Map<string, number>();
+  const byDay = new Map<string, { sales: number; orders: Set<string> }>();
   for (const row of attributions) {
     const key = row.createdAt.toISOString().slice(0, 10);
-    byDay.set(key, (byDay.get(key) || 0) + row.subtotal);
+    const bucket = byDay.get(key) || { sales: 0, orders: new Set<string>() };
+    bucket.sales += row.subtotal;
+    bucket.orders.add(row.shopifyOrderId);
+    byDay.set(key, bucket);
   }
 
   return {
@@ -484,6 +505,9 @@ export async function buildVendorReport(
     revenue,
     currency,
     orderCount: orderIds.length,
+    previousRevenue,
+    previousOrderCount,
+    salesChangePercent,
     customers: emails.size,
     averageOrderValue: orderIds.length ? revenue / orderIds.length : 0,
     productsNew: productsActive,
@@ -492,10 +516,10 @@ export async function buildVendorReport(
     marketplaceRevenue: revenue,
     series: [...byDay.entries()]
       .sort(([a], [b]) => a.localeCompare(b))
-      .map(([day, sales]) => ({
+      .map(([day, bucket]) => ({
         label: formatSeriesLabel(day, "day"),
-        sales,
-        orders: 0,
+        sales: bucket.sales,
+        orders: bucket.orders.size,
       })),
   };
 }
