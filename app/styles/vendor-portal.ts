@@ -88,6 +88,9 @@ export const vendorPortalStyles = `
     -webkit-overflow-scrolling: touch;
   }
   .sx-top {
+    position: sticky;
+    top: 0;
+    z-index: 10;
     background: #fff; border-bottom: 1px solid var(--sx-border);
     padding: 12px 28px; display: flex; justify-content: space-between; align-items: center; gap: 12px;
     flex-shrink: 0;
@@ -168,21 +171,6 @@ export const vendorPortalStyles = `
   .sx-page-head {
     display: flex; justify-content: space-between; align-items: flex-start; gap: 12px;
     margin-bottom: 16px; flex-wrap: wrap;
-  }
-  .sx-page-head--sticky {
-    position: sticky;
-    top: 0;
-    z-index: 6;
-    background: var(--sx-bg);
-    padding-top: 8px;
-    padding-bottom: 14px;
-    margin-top: -8px;
-    margin-bottom: 12px;
-    margin-left: -32px;
-    margin-right: -32px;
-    padding-left: 32px;
-    padding-right: 32px;
-    box-shadow: 0 1px 0 var(--sx-border);
   }
   .sx-page-head .sx-sub { margin-bottom: 0; }
   .sx-page-select {
@@ -318,12 +306,6 @@ export const vendorPortalStyles = `
     .sx-top { padding: 12px 14px; }
     .sx-top__email { display: none; }
     .sx-content { padding: 14px; }
-    .sx-page-head--sticky {
-      margin-left: -14px;
-      margin-right: -14px;
-      padding-left: 14px;
-      padding-right: 14px;
-    }
     .sx-title { font-size: 22px; }
     .sx-sub { font-size: 13px; margin-bottom: 14px; }
     .sx-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
