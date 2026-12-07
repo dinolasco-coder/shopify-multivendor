@@ -7,9 +7,10 @@ export const vendorPortalStyles = `
     --sx-text: #1a1c1e;
     --sx-muted: #6b7280;
     --sx-accent: #111111;
-    min-height: 100vh;
-    min-height: 100dvh;
+    height: 100vh;
+    height: 100dvh;
     display: flex;
+    overflow: hidden;
     background: var(--sx-bg);
     color: var(--sx-text);
     font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
@@ -22,13 +23,12 @@ export const vendorPortalStyles = `
     display: flex;
     flex-direction: column;
     padding: 18px 12px 14px;
-    position: sticky;
-    top: 0;
-    align-self: flex-start;
-    height: 100vh;
-    height: 100dvh;
+    align-self: stretch;
+    height: auto;
+    max-height: 100%;
     box-sizing: border-box;
     overflow-y: auto;
+    flex-shrink: 0;
   }
   .sx-brand { padding: 4px 10px 8px; }
   .sx-brand__name { font-weight: 700; font-size: 16px; letter-spacing: -0.02em; margin: 0; }
@@ -81,10 +81,16 @@ export const vendorPortalStyles = `
   }
   .sx-nav__bottom { margin-top: auto; padding-top: 12px; border-top: 1px solid var(--sx-border); }
   .sx-nav__bottom a { color: #6b7280; }
-  .sx-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .sx-main {
+    flex: 1; min-width: 0; min-height: 0;
+    display: flex; flex-direction: column;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
   .sx-top {
     background: #fff; border-bottom: 1px solid var(--sx-border);
     padding: 12px 28px; display: flex; justify-content: space-between; align-items: center; gap: 12px;
+    flex-shrink: 0;
   }
   .sx-top__user { display: flex; align-items: center; gap: 10px; min-width: 0; }
   .sx-top__meta { min-width: 0; }
@@ -262,7 +268,8 @@ export const vendorPortalStyles = `
   }
 
   @media (max-width: 860px) {
-    .sx-shell { flex-direction: column; }
+    .sx-shell { flex-direction: column; height: auto; min-height: 100dvh; overflow: visible; }
+    .sx-main { overflow-y: visible; min-height: auto; }
     .sx-menu-btn { display: inline-flex; }
     .sx-backdrop.is-open { display: block; }
     .sx-sidebar {
@@ -293,7 +300,7 @@ export const vendorPortalStyles = `
     .sx-nav__toggle.is-active { box-shadow: none; }
     .sx-nav a.sx-nav__sublink { min-height: 40px; }
     .sx-nav__bottom { width: 100%; margin-top: auto; padding-top: 12px; border-top: 1px solid var(--sx-border); }
-    .sx-top { padding: 12px 14px; position: sticky; top: 0; z-index: 10; }
+    .sx-top { padding: 12px 14px; }
     .sx-top__email { display: none; }
     .sx-content { padding: 14px; }
     .sx-title { font-size: 22px; }
