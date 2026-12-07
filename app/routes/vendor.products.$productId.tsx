@@ -196,12 +196,12 @@ export default function EditVendorProduct() {
                   helpText="Optional. Leave blank if this product has no AI fee."
                 />
                 <TextField
-                  label="Shop location quantity"
+                  label="Shop quantity"
                   type="number"
                   value={inventoryQuantity}
                   onChange={setInventoryQuantity}
                   autoComplete="off"
-                  helpText="Stock counted at your shop location for online orders."
+                  helpText="Stock counted at your shop for online orders."
                 />
               </FormLayout.Group>
               <Select

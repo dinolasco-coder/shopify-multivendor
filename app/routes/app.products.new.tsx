@@ -436,7 +436,7 @@ export default function AdminAddProduct() {
                       ) : null}
                       <div>
                         <Text as="p" tone="subdued" variant="bodyMd">
-                          Shop location quantity
+                          Shop quantity
                         </Text>
                         <Text as="p" variant="headingMd">
                           {inventoryQuantity || "1"} piece
@@ -583,8 +583,8 @@ export default function AdminAddProduct() {
 
               <Step
                 number={5}
-                title="Shop location quantity (optional)"
-                hint="How many pieces are ready at the shop location. Type or use + and −. If you skip, we use 1."
+                title="Shop quantity"
+                hint="How many pieces are ready at the shop. Type or use + and −. If you skip, we use 1."
                 locked={!hasPhoto}
               >
                 <InlineStack gap="300" blockAlign="center">
@@ -597,7 +597,7 @@ export default function AdminAddProduct() {
                   </Button>
                   <div style={{ flex: 1, minWidth: 100 }}>
                     <TextField
-                      label="Shop location quantity"
+                      label="Shop quantity"
                       labelHidden
                       type="text"
                       inputMode="numeric"
@@ -726,7 +726,7 @@ export default function AdminAddProduct() {
 
               <Step
                 number={4}
-                title="Shop location quantity"
+                title="Shop quantity"
                 hint="Pieces ready at the shop. Use + and − if that is easier."
               >
                 <InlineStack gap="300" blockAlign="center">
@@ -735,7 +735,7 @@ export default function AdminAddProduct() {
                   </Button>
                   <div style={{ flex: 1, minWidth: 100 }}>
                     <TextField
-                      label="Shop location quantity"
+                      label="Shop quantity"
                       labelHidden
                       type="text"
                       inputMode="numeric"
