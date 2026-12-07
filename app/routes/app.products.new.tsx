@@ -279,11 +279,6 @@ export default function AdminAddProduct() {
     setPhase("edit");
   }, []);
 
-  const backToChoose = useCallback(() => {
-    setPhase("edit");
-    setMethod("choose");
-  }, []);
-
   const pageTitle =
     phase === "preview"
       ? "Check your product"
@@ -298,9 +293,7 @@ export default function AdminAddProduct() {
   const pageBack =
     phase === "preview"
       ? { content: "Go back and change", onAction: backToEdit }
-      : method !== "choose"
-        ? { content: "Change method", onAction: backToChoose }
-        : { content: "Back to products", onAction: goToProducts };
+      : { content: "Back to products", onAction: goToProducts };
 
   if (vendors.length === 0) {
     return (
@@ -615,9 +608,6 @@ export default function AdminAddProduct() {
                     onClick={goToPreview}
                   >
                     Preview my product
-                  </Button>
-                  <Button size="large" fullWidth onClick={backToChoose}>
-                    Change method
                   </Button>
                   {!canPreview ? (
                     <Text as="p" alignment="center" tone="subdued">

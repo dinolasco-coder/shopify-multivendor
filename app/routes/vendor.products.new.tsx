@@ -358,12 +358,6 @@ export default function VendorAddProduct() {
     setPhase("edit");
   }, []);
 
-  const backToChoose = useCallback(() => {
-    stopCamera();
-    setPhase("edit");
-    setMethod("choose");
-  }, [stopCamera]);
-
   const pageTitle =
     phase === "preview"
       ? "Check your product"
@@ -374,9 +368,7 @@ export default function VendorAddProduct() {
   const pageBack =
     phase === "preview"
       ? { content: "Go back and change", onAction: backToEdit }
-      : method !== "choose"
-        ? { content: "Change method", onAction: backToChoose }
-        : { content: "Back to my products", url: "/vendor/products" };
+      : { content: "Back to my products", url: "/vendor/products" };
 
   return (
     <Page title={pageTitle} backAction={pageBack}>
@@ -733,9 +725,6 @@ export default function VendorAddProduct() {
                     onClick={goToPreview}
                   >
                     Preview my product
-                  </Button>
-                  <Button size="large" fullWidth onClick={backToChoose}>
-                    Change method
                   </Button>
                   {!canPreview ? (
                     <Text as="p" alignment="center" tone="subdued">
