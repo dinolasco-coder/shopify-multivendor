@@ -55,7 +55,7 @@ export default function VendorNotifications() {
 
   return (
     <div>
-      <div className="sx-page-head">
+      <div className="sx-page-head sx-page-head--sticky">
         <div>
           <h1 className="sx-title">Notifications</h1>
           <p className="sx-sub">
