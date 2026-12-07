@@ -1,4 +1,5 @@
 import prisma from "../db.server";
+import { effectiveCommissionAmount } from "../utils/commission-flag";
 import { listMarketplaceProducts } from "./products.server";
 import {
   getReportPeriodRange,
@@ -406,52 +407,125 @@ export async function buildShopAnalytics(
   }
 }
 
-/** Seller report (attribution-based; ShopifyQL is store-wide). */
-export async function buildVendorReport(
+export type VendorOrderMix = {
+  paid: number;
+  pending: number;
+  cancelled: number;
+};
+
+export type VendorRecentOrder = {
+  id: string;
+  orderName: string;
+  customerName: string;
+  itemSummary: string;
+  createdAt: string;
+  status: "paid" | "pending" | "cancelled";
+  amount: number;
+  currency: string;
+};
+
+function firstLineItemSummary(lineItemsJson: string): string {
+  try {
+    const items = JSON.parse(lineItemsJson) as Array<{
+      title?: string;
+      quantity?: number;
+    }>;
+    const first = items[0];
+    if (!first) return "Marketplace order";
+    const q = Number(first.quantity ?? 1);
+    const title = String(first.title || "Item").trim();
+    return `${q}x ${title}`;
+  } catch {
+    return "Marketplace order";
+  }
+}
+
+async function fetchVendorOrderStatusMap(
   admin: AdminGraphql,
-  shop: string,
-  vendorId: string,
-  period: ReportPeriod,
-) {
-  const { start, end, label } = getReportPeriodRange(period);
-  const durationMs = end.getTime() - start.getTime();
-  const prevEnd = new Date(start.getTime() - 1);
-  const prevStart = new Date(prevEnd.getTime() - durationMs);
+  orderIds: string[],
+): Promise<
+  Record<
+    string,
+    {
+      status: "paid" | "pending" | "cancelled";
+      customerName: string;
+    }
+  >
+> {
+  const unique = [...new Set(orderIds)].slice(0, 50);
+  const map: Record<
+    string,
+    { status: "paid" | "pending" | "cancelled"; customerName: string }
+  > = {};
 
-  const attributionSelect = {
-    subtotal: true,
-    currency: true,
-    shopifyOrderId: true,
-    createdAt: true,
-  } as const;
+  await Promise.all(
+    unique.map(async (id) => {
+      try {
+        const response = await admin.graphql(
+          `#graphql
+          query vendorAnalyticsOrder($id: ID!) {
+            order(id: $id) {
+              cancelledAt
+              displayFinancialStatus
+              email
+              shippingAddress { name }
+            }
+          }`,
+          { variables: { id } },
+        );
+        const json = await response.json();
+        const order = json.data?.order as {
+          cancelledAt?: string | null;
+          displayFinancialStatus?: string | null;
+          email?: string | null;
+          shippingAddress?: { name?: string | null } | null;
+        } | null;
+        if (!order) return;
 
-  const [attributions, prevAttributions] = await Promise.all([
-    prisma.orderAttribution.findMany({
-      where: { vendorId, createdAt: { gte: start, lte: end } },
-      select: attributionSelect,
+        let status: "paid" | "pending" | "cancelled" = "pending";
+        if (order.cancelledAt) status = "cancelled";
+        else if (
+          String(order.displayFinancialStatus || "").toUpperCase() === "PAID"
+        ) {
+          status = "paid";
+        }
+
+        const customerName =
+          order.shippingAddress?.name?.trim() ||
+          order.email?.trim() ||
+          "Customer";
+
+        map[id] = { status, customerName };
+      } catch {
+        map[id] = { status: "pending", customerName: "Customer" };
+      }
     }),
-    prisma.orderAttribution.findMany({
-      where: { vendorId, createdAt: { gte: prevStart, lte: prevEnd } },
-      select: { subtotal: true, shopifyOrderId: true },
-    }),
-  ]);
+  );
 
-  const revenue = attributions.reduce((s, r) => s + r.subtotal, 0);
-  const orderIds = [...new Set(attributions.map((a) => a.shopifyOrderId))];
-  const currency = attributions[0]?.currency ?? "PHP";
+  return map;
+}
 
-  const previousRevenue = prevAttributions.reduce((s, r) => s + r.subtotal, 0);
-  const previousOrderCount = new Set(
-    prevAttributions.map((a) => a.shopifyOrderId),
-  ).size;
-  const salesChangePercent =
-    previousRevenue > 0
-      ? ((revenue - previousRevenue) / previousRevenue) * 100
-      : null;
+function mixFromStatusMap(
+  orderIds: string[],
+  statusMap: Record<string, { status: string }>,
+): VendorOrderMix {
+  const mix: VendorOrderMix = { paid: 0, pending: 0, cancelled: 0 };
+  for (const id of new Set(orderIds)) {
+    const s = statusMap[id]?.status ?? "pending";
+    if (s === "paid") mix.paid += 1;
+    else if (s === "cancelled") mix.cancelled += 1;
+    else mix.pending += 1;
+  }
+  return mix;
+}
 
+async function countDistinctCustomers(
+  admin: AdminGraphql,
+  orderIds: string[],
+): Promise<number> {
   const emails = new Set<string>();
   await Promise.all(
-    orderIds.slice(0, 40).map(async (id) => {
+    [...new Set(orderIds)].slice(0, 40).map(async (id) => {
       try {
         const response = await admin.graphql(
           `#graphql
@@ -472,6 +546,73 @@ export async function buildVendorReport(
       }
     }),
   );
+  return emails.size;
+}
+
+/** Seller report (attribution-based; ShopifyQL is store-wide). */
+export async function buildVendorReport(
+  admin: AdminGraphql,
+  shop: string,
+  vendorId: string,
+  period: ReportPeriod,
+) {
+  const { start, end, label } = getReportPeriodRange(period);
+  const durationMs = end.getTime() - start.getTime();
+  const prevEnd = new Date(start.getTime() - 1);
+  const prevStart = new Date(prevEnd.getTime() - durationMs);
+
+  const [periodRows, prevAttributions] = await Promise.all([
+    prisma.orderAttribution.findMany({
+      where: { vendorId, createdAt: { gte: start, lte: end } },
+      orderBy: { createdAt: "desc" },
+    }),
+    prisma.orderAttribution.findMany({
+      where: { vendorId, createdAt: { gte: prevStart, lte: prevEnd } },
+      select: { subtotal: true, shopifyOrderId: true, commissionAmount: true },
+    }),
+  ]);
+
+  const revenue = periodRows.reduce((s, r) => s + r.subtotal, 0);
+  const commission = effectiveCommissionAmount(
+    periodRows.reduce((s, r) => s + r.commissionAmount, 0),
+  );
+  const earnings = revenue - commission;
+  const orderIds = [...new Set(periodRows.map((a) => a.shopifyOrderId))];
+  const currency = periodRows[0]?.currency ?? "PHP";
+
+  const previousRevenue = prevAttributions.reduce((s, r) => s + r.subtotal, 0);
+  const previousCommission = effectiveCommissionAmount(
+    prevAttributions.reduce((s, r) => s + r.commissionAmount, 0),
+  );
+  const previousEarnings = previousRevenue - previousCommission;
+  const previousOrderCount = new Set(
+    prevAttributions.map((a) => a.shopifyOrderId),
+  ).size;
+  const salesChangePercent =
+    previousRevenue > 0
+      ? ((revenue - previousRevenue) / previousRevenue) * 100
+      : null;
+  const ordersChangePercent =
+    previousOrderCount > 0
+      ? ((orderIds.length - previousOrderCount) / previousOrderCount) * 100
+      : null;
+  const earningsChangePercent =
+    previousEarnings > 0
+      ? ((earnings - previousEarnings) / previousEarnings) * 100
+      : null;
+
+  const prevOrderIds = [...new Set(prevAttributions.map((a) => a.shopifyOrderId))];
+  const [customers, previousCustomers, statusMap] = await Promise.all([
+    countDistinctCustomers(admin, orderIds),
+    countDistinctCustomers(admin, prevOrderIds),
+    fetchVendorOrderStatusMap(admin, orderIds),
+  ]);
+  const customersChangePercent =
+    previousCustomers > 0
+      ? ((customers - previousCustomers) / previousCustomers) * 100
+      : null;
+
+  const orderMix = mixFromStatusMap(orderIds, statusMap);
 
   const products = (await listMarketplaceProducts(admin, {
     vendorId,
@@ -488,8 +629,22 @@ export async function buildVendorReport(
     if (String(p.status || "").toUpperCase() === "ACTIVE") productsActive += 1;
   }
 
+  const recentOrders: VendorRecentOrder[] = periodRows.slice(0, 15).map((row) => {
+    const st = statusMap[row.shopifyOrderId];
+    return {
+      id: row.id,
+      orderName: row.shopifyOrderName || row.shopifyOrderId,
+      customerName: st?.customerName || "Customer",
+      itemSummary: firstLineItemSummary(row.lineItemsJson),
+      createdAt: row.createdAt.toISOString(),
+      status: st?.status ?? "pending",
+      amount: row.subtotal,
+      currency: row.currency,
+    };
+  });
+
   const byDay = new Map<string, { sales: number; orders: Set<string> }>();
-  for (const row of attributions) {
+  for (const row of periodRows) {
     const key = row.createdAt.toISOString().slice(0, 10);
     const bucket = byDay.get(key) || { sales: 0, orders: new Set<string>() };
     bucket.sales += row.subtotal;
@@ -508,7 +663,15 @@ export async function buildVendorReport(
     previousRevenue,
     previousOrderCount,
     salesChangePercent,
-    customers: emails.size,
+    ordersChangePercent,
+    customers,
+    previousCustomers,
+    customersChangePercent,
+    earnings,
+    earningsPercent: revenue > 0 ? (earnings / revenue) * 100 : 0,
+    earningsChangePercent,
+    orderMix,
+    recentOrders,
     averageOrderValue: orderIds.length ? revenue / orderIds.length : 0,
     productsNew: productsActive,
     productsActive,
