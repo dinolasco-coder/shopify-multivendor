@@ -19,7 +19,6 @@ import {
   BlockStack,
   Button,
   Card,
-  Collapsible,
   InlineStack,
   Page,
   Text,
@@ -161,7 +160,6 @@ export default function VendorAddProduct() {
   const [aiCustomizationFee, setAiCustomizationFee] = useState("");
   const [description, setDescription] = useState("");
   const [inventoryQuantity, setInventoryQuantity] = useState("1");
-  const [showMore, setShowMore] = useState(false);
   const [phase, setPhase] = useState<"edit" | "preview">("edit");
   const [method, setMethod] = useState<AddMethod>("choose");
   const [cameraOpen, setCameraOpen] = useState(false);
@@ -735,27 +733,6 @@ export default function VendorAddProduct() {
                   </Button>
                 </InlineStack>
               </Step>
-
-              <Card>
-                <BlockStack gap="300">
-                  <Button
-                    onClick={() => setShowMore((v) => !v)}
-                    disclosure={showMore ? "up" : "down"}
-                  >
-                    More options (optional)
-                  </Button>
-                  <Collapsible open={showMore} id="more-options">
-                    <TextField
-                      label="About this product"
-                      value={description}
-                      onChange={setDescription}
-                      multiline={3}
-                      autoComplete="off"
-                      placeholder="Color, size, material…"
-                    />
-                  </Collapsible>
-                </BlockStack>
-              </Card>
 
               <Card>
                 <BlockStack gap="300">
