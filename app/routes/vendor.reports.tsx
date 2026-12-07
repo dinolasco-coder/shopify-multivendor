@@ -103,11 +103,20 @@ const styles = `
     display: flex; justify-content: space-between; align-items: center;
     gap: 12px; flex-wrap: wrap; margin-bottom: 14px;
   }
+  .bd-table-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
   .bd-filter {
     border: 1px solid #e2e8f0; background: #fff; border-radius: 8px;
     padding: 8px 12px; font-size: 12px; font-weight: 600; color: #334155;
     font-family: inherit; cursor: pointer;
   }
+  .bd-export {
+    border: 1px solid #e2e8f0; background: #fff; border-radius: 8px;
+    padding: 8px 12px; font-size: 12px; font-weight: 600; color: #0f172a;
+    font-family: inherit; cursor: pointer;
+  }
+  .bd-export:hover { background: #f8fafc; }
+  .bd-export--primary { background: #1e293b; border-color: #1e293b; color: #fff; }
+  .bd-export--primary:hover { background: #334155; }
   .bd-table { width: 100%; border-collapse: collapse; }
   .bd-table th {
     text-align: left; font-size: 11px; font-weight: 700; letter-spacing: 0.03em;
@@ -155,9 +164,17 @@ export default function VendorReportsPage() {
   );
 
   const filteredOrders = useMemo(() => {
-    if (statusFilter === "all") return report.recentOrders;
-    return report.recentOrders.filter((o) => o.status === statusFilter);
+    const base =
+      statusFilter === "all"
+        ? report.recentOrders
+        : report.recentOrders.filter((o) => o.status === statusFilter);
+    return base;
   }, [report.recentOrders, statusFilter]);
+
+  const filteredExportOrders = useMemo(() => {
+    if (statusFilter === "all") return report.allOrders;
+    return report.allOrders.filter((o) => o.status === statusFilter);
+  }, [report.allOrders, statusFilter]);
 
   const mixTotal =
     report.orderMix.paid + report.orderMix.pending + report.orderMix.cancelled;
@@ -243,19 +260,37 @@ export default function VendorReportsPage() {
           <h2 className="bd-card__title" style={{ margin: 0 }}>
             Recent orders
           </h2>
-          <select
-            className="bd-filter"
-            value={statusFilter}
-            onChange={(e) =>
-              setStatusFilter(e.target.value as typeof statusFilter)
-            }
-            aria-label="Filter by status"
-          >
-            <option value="all">All statuses</option>
-            <option value="paid">Paid</option>
-            <option value="pending">Pending</option>
-            <option value="cancelled">Cancelled</option>
-          </select>
+          <div className="bd-table-actions">
+            <select
+              className="bd-filter"
+              value={statusFilter}
+              onChange={(e) =>
+                setStatusFilter(e.target.value as typeof statusFilter)
+              }
+              aria-label="Filter by status"
+            >
+              <option value="all">All statuses</option>
+              <option value="paid">Paid</option>
+              <option value="pending">Pending</option>
+              <option value="cancelled">Cancelled</option>
+            </select>
+            <button
+              type="button"
+              className="bd-export bd-export--primary"
+              onClick={() =>
+                exportOrdersCsv(filteredExportOrders, report.rangeLabel)
+              }
+            >
+              Export CSV / Excel
+            </button>
+            <button
+              type="button"
+              className="bd-export"
+              onClick={() => exportSummaryCsv(report)}
+            >
+              Export summary
+            </button>
+          </div>
         </div>
         {filteredOrders.length === 0 ? (
           <p className="bd-empty">No orders in this period yet.</p>
@@ -571,6 +606,108 @@ function SalesLineChart({
         ))}
       </div>
     </div>
+  );
+}
+
+function csvCell(value: string | number) {
+  const s = String(value ?? "");
+  if (/[",\r\n]/.test(s)) return `"${s.replace(/"/g, '""')}"`;
+  return s;
+}
+
+function downloadCsv(filename: string, rows: Array<Array<string | number>>) {
+  const lines = rows.map((row) => row.map(csvCell).join(",")).join("\r\n");
+  const blob = new Blob(["\uFEFF", lines], {
+    type: "text/csv;charset=utf-8",
+  });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = filename;
+  anchor.click();
+  URL.revokeObjectURL(url);
+}
+
+function safeFilenamePart(value: string) {
+  return value.replace(/[^\w\-]+/g, "-").replace(/^-+|-+$/g, "") || "export";
+}
+
+function exportOrdersCsv(
+  orders: Array<{
+    orderName: string;
+    customerName: string;
+    itemSummary: string;
+    createdAt: string;
+    status: string;
+    amount: number;
+    currency: string;
+  }>,
+  rangeLabel: string,
+) {
+  const rows: Array<Array<string | number>> = [
+    [
+      "Order",
+      "Customer",
+      "Items",
+      "Order date",
+      "Status",
+      "Amount",
+      "Currency",
+    ],
+    ...orders.map((o) => [
+      o.orderName,
+      o.customerName,
+      o.itemSummary,
+      new Date(o.createdAt).toLocaleString(),
+      o.status,
+      o.amount.toFixed(2),
+      o.currency,
+    ]),
+  ];
+  downloadCsv(
+    `analytics-orders-${safeFilenamePart(rangeLabel)}.csv`,
+    rows,
+  );
+}
+
+function exportSummaryCsv(report: {
+  rangeLabel: string;
+  revenue: number;
+  currency: string;
+  orderCount: number;
+  customers: number;
+  earnings: number;
+  earningsPercent: number;
+  averageOrderValue: number;
+  productsActive: number;
+  inventoryUnits: number;
+  orderMix: { paid: number; pending: number; cancelled: number };
+  series: Array<{ label: string; sales: number; orders: number }>;
+}) {
+  const rows: Array<Array<string | number>> = [
+    ["Analytics summary", report.rangeLabel],
+    [],
+    ["Metric", "Value"],
+    ["Revenue", report.revenue.toFixed(2)],
+    ["Currency", report.currency],
+    ["Orders", report.orderCount],
+    ["Customers", report.customers],
+    ["Earnings", report.earnings.toFixed(2)],
+    ["Profit margin %", report.earningsPercent.toFixed(1)],
+    ["Average order value", report.averageOrderValue.toFixed(2)],
+    ["Active products", report.productsActive],
+    ["Inventory units", report.inventoryUnits],
+    ["Orders paid", report.orderMix.paid],
+    ["Orders pending", report.orderMix.pending],
+    ["Orders cancelled", report.orderMix.cancelled],
+    [],
+    ["Sales by period", ""],
+    ["Period label", "Sales", "Orders"],
+    ...report.series.map((p) => [p.label, p.sales.toFixed(2), p.orders]),
+  ];
+  downloadCsv(
+    `analytics-summary-${safeFilenamePart(report.rangeLabel)}.csv`,
+    rows,
   );
 }
 

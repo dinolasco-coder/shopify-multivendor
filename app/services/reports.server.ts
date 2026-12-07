@@ -629,7 +629,9 @@ export async function buildVendorReport(
     if (String(p.status || "").toUpperCase() === "ACTIVE") productsActive += 1;
   }
 
-  const recentOrders: VendorRecentOrder[] = periodRows.slice(0, 15).map((row) => {
+  const mapRecentOrder = (
+    row: (typeof periodRows)[number],
+  ): VendorRecentOrder => {
     const st = statusMap[row.shopifyOrderId];
     return {
       id: row.id,
@@ -641,7 +643,10 @@ export async function buildVendorReport(
       amount: row.subtotal,
       currency: row.currency,
     };
-  });
+  };
+
+  const allOrders = periodRows.map(mapRecentOrder);
+  const recentOrders = allOrders.slice(0, 15);
 
   const byDay = new Map<string, { sales: number; orders: Set<string> }>();
   for (const row of periodRows) {
@@ -671,6 +676,7 @@ export async function buildVendorReport(
     earningsPercent: revenue > 0 ? (earnings / revenue) * 100 : 0,
     earningsChangePercent,
     orderMix,
+    allOrders,
     recentOrders,
     averageOrderValue: orderIds.length ? revenue / orderIds.length : 0,
     productsNew: productsActive,
