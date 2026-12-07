@@ -34,7 +34,7 @@ import { authenticate } from "../shopify.server";
 import { createVendorProduct } from "../services/products.server";
 import { listVendors, getVendorById } from "../models/vendor.server";
 
-type AddMethod = "choose" | "easy" | "manual";
+type AddMethod = "choose" | "easy";
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
   const { session } = await authenticate.admin(request);
@@ -244,16 +244,13 @@ export default function AdminAddProduct() {
     setInventoryQuantity(cleaned === "" ? "0" : cleaned);
   }, []);
 
-  const canPreviewEasy =
+  const canPreview =
     hasPhoto && title.trim().length > 0 && price.trim().length > 0;
-  const canPreviewManual =
-    title.trim().length > 0 && price.trim().length > 0;
-  const canPreview = method === "manual" ? canPreviewManual : canPreviewEasy;
 
   const handleSave = useCallback(() => {
     const fd = new FormData();
     fd.set("vendorId", vendorId);
-    fd.set("mode", method === "manual" ? "manual" : "easy");
+    fd.set("mode", "easy");
     fd.set("title", title);
     fd.set("description", description);
     fd.set("price", price);
@@ -290,11 +287,9 @@ export default function AdminAddProduct() {
   const pageTitle =
     phase === "preview"
       ? "Check your product"
-      : method === "manual"
-        ? "Add product (type)"
-        : method === "easy"
-          ? "Add product (photo)"
-          : "Add a product";
+      : method === "easy"
+        ? "Add product (photo)"
+        : "Add a product";
 
   const goToProducts = useCallback(() => {
     navigate("/app/products");
@@ -344,7 +339,7 @@ export default function AdminAddProduct() {
                   How do you want to add a product?
                 </Text>
                 <Text as="p" variant="bodyLg" tone="subdued">
-                  Same as the seller portal — photo first or type it in.
+                  Same as the seller portal — photo first, then name and price.
                 </Text>
                 <Button
                   variant="primary"
@@ -352,16 +347,10 @@ export default function AdminAddProduct() {
                   fullWidth
                   onClick={() => setMethod("easy")}
                 >
-                  1. Photo first (easy)
+                  Photo first (easy)
                 </Button>
                 <Text as="p" tone="subdued">
                   Upload a photo, then type the name and price.
-                </Text>
-                <Button size="large" fullWidth onClick={() => setMethod("manual")}>
-                  2. Type it yourself (manual)
-                </Button>
-                <Text as="p" tone="subdued">
-                  Fill in the name, price, and other details by typing.
                 </Text>
               </BlockStack>
             </Card>
@@ -641,169 +630,6 @@ export default function AdminAddProduct() {
                       Next you will check a preview before saving
                     </Text>
                   )}
-                </BlockStack>
-              </Card>
-            </>
-          ) : method === "manual" ? (
-            <>
-              <Text as="p" variant="bodyLg">
-                Type the details yourself. Photo is optional but helpful.
-              </Text>
-
-              <Step
-                number={1}
-                title="Product name"
-                hint="Example: Red inabel scarf"
-              >
-                <TextField
-                  label="Name"
-                  labelHidden
-                  value={title}
-                  onChange={setTitle}
-                  autoComplete="off"
-                  placeholder="Type the product name"
-                />
-              </Step>
-
-              <Step
-                number={2}
-                title="Price"
-                hint="Example: 250 or 250.00"
-              >
-                <TextField
-                  label="Price"
-                  labelHidden
-                  type="text"
-                  inputMode="decimal"
-                  value={price}
-                  onChange={onPriceChange}
-                  autoComplete="off"
-                  prefix="₱"
-                  placeholder="0.00"
-                />
-              </Step>
-
-              <Step
-                number={3}
-                title="AI customization fee (optional)"
-                hint="Extra fee for AI customization. Leave blank if none."
-              >
-                <TextField
-                  label="AI customization fee"
-                  labelHidden
-                  type="text"
-                  inputMode="decimal"
-                  value={aiCustomizationFee}
-                  onChange={onAiFeeChange}
-                  autoComplete="off"
-                  prefix="₱"
-                  placeholder="0.00"
-                />
-              </Step>
-
-              <Step
-                number={4}
-                title="Shop quantity"
-                hint="Pieces ready at the shop. Use + and − if that is easier."
-              >
-                <InlineStack gap="300" blockAlign="center">
-                  <Button size="large" onClick={() => bumpQty(-1)}>
-                    −
-                  </Button>
-                  <div style={{ flex: 1, minWidth: 100 }}>
-                    <TextField
-                      label="Shop quantity"
-                      labelHidden
-                      type="text"
-                      inputMode="numeric"
-                      value={inventoryQuantity}
-                      onChange={onQtyChange}
-                      autoComplete="off"
-                      align="center"
-                    />
-                  </div>
-                  <Button size="large" onClick={() => bumpQty(1)}>
-                    +
-                  </Button>
-                </InlineStack>
-              </Step>
-
-              <Step
-                number={5}
-                title="Description (optional)"
-                hint="You can leave this blank"
-              >
-                <TextField
-                  label="Description"
-                  labelHidden
-                  value={description}
-                  onChange={setDescription}
-                  multiline={4}
-                  autoComplete="off"
-                  placeholder="Color, size, material…"
-                />
-              </Step>
-
-              <Step
-                number={6}
-                title="Photo (optional)"
-                hint="Choose a picture from your files."
-              >
-                {preview ? (
-                  <BlockStack gap="300">
-                    <img
-                      src={preview}
-                      alt="Your product"
-                      style={{
-                        width: "100%",
-                        maxHeight: 280,
-                        objectFit: "cover",
-                        borderRadius: 12,
-                        display: "block",
-                      }}
-                    />
-                    <InlineStack gap="300">
-                      <Button
-                        size="large"
-                        onClick={() => galleryInputRef.current?.click()}
-                      >
-                        Change photo
-                      </Button>
-                      <Button size="large" tone="critical" onClick={clearPhoto}>
-                        Remove photo
-                      </Button>
-                    </InlineStack>
-                  </BlockStack>
-                ) : (
-                  <Button
-                    size="large"
-                    fullWidth
-                    onClick={() => galleryInputRef.current?.click()}
-                  >
-                    Choose from gallery
-                  </Button>
-                )}
-              </Step>
-
-              <Card>
-                <BlockStack gap="300">
-                  <Button
-                    variant="primary"
-                    size="large"
-                    fullWidth
-                    disabled={!canPreview}
-                    onClick={goToPreview}
-                  >
-                    Preview my product
-                  </Button>
-                  <Button size="large" fullWidth onClick={backToChoose}>
-                    Change method
-                  </Button>
-                  {!canPreview ? (
-                    <Text as="p" alignment="center" tone="subdued">
-                      Enter a name and price to continue
-                    </Text>
-                  ) : null}
                 </BlockStack>
               </Card>
             </>
