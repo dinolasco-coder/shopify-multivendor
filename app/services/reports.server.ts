@@ -440,69 +440,87 @@ function firstLineItemSummary(lineItemsJson: string): string {
   }
 }
 
-async function fetchVendorOrderStatusMap(
+/** Keep Shopify lookups bounded so Analytics does not time out on Railway. */
+const MAX_VENDOR_ORDER_GRAPHQL = 20;
+const VENDOR_ORDER_GRAPHQL_BATCH = 6;
+
+type VendorOrderMeta = {
+  status: "paid" | "pending" | "cancelled";
+  customerName: string;
+  email: string | null;
+};
+
+async function fetchVendorOrderMetaMap(
   admin: AdminGraphql,
   orderIds: string[],
-): Promise<
-  Record<
-    string,
-    {
-      status: "paid" | "pending" | "cancelled";
-      customerName: string;
-    }
-  >
-> {
-  const unique = [...new Set(orderIds)].slice(0, 50);
-  const map: Record<
-    string,
-    { status: "paid" | "pending" | "cancelled"; customerName: string }
-  > = {};
+): Promise<Record<string, VendorOrderMeta>> {
+  const unique = [...new Set(orderIds)].slice(0, MAX_VENDOR_ORDER_GRAPHQL);
+  const map: Record<string, VendorOrderMeta> = {};
 
-  await Promise.all(
-    unique.map(async (id) => {
-      try {
-        const response = await admin.graphql(
-          `#graphql
-          query vendorAnalyticsOrder($id: ID!) {
-            order(id: $id) {
-              cancelledAt
-              displayFinancialStatus
-              email
-              shippingAddress { name }
-            }
-          }`,
-          { variables: { id } },
-        );
-        const json = await response.json();
-        const order = json.data?.order as {
-          cancelledAt?: string | null;
-          displayFinancialStatus?: string | null;
-          email?: string | null;
-          shippingAddress?: { name?: string | null } | null;
-        } | null;
-        if (!order) return;
+  for (let i = 0; i < unique.length; i += VENDOR_ORDER_GRAPHQL_BATCH) {
+    const batch = unique.slice(i, i + VENDOR_ORDER_GRAPHQL_BATCH);
+    await Promise.all(
+      batch.map(async (id) => {
+        try {
+          const response = await admin.graphql(
+            `#graphql
+            query vendorAnalyticsOrder($id: ID!) {
+              order(id: $id) {
+                cancelledAt
+                displayFinancialStatus
+                email
+                shippingAddress { name }
+              }
+            }`,
+            { variables: { id } },
+          );
+          const json = await response.json();
+          const order = json.data?.order as {
+            cancelledAt?: string | null;
+            displayFinancialStatus?: string | null;
+            email?: string | null;
+            shippingAddress?: { name?: string | null } | null;
+          } | null;
+          if (!order) return;
 
-        let status: "paid" | "pending" | "cancelled" = "pending";
-        if (order.cancelledAt) status = "cancelled";
-        else if (
-          String(order.displayFinancialStatus || "").toUpperCase() === "PAID"
-        ) {
-          status = "paid";
+          let status: VendorOrderMeta["status"] = "pending";
+          if (order.cancelledAt) status = "cancelled";
+          else if (
+            String(order.displayFinancialStatus || "").toUpperCase() === "PAID"
+          ) {
+            status = "paid";
+          }
+
+          const email = order.email?.trim().toLowerCase() || null;
+          const customerName =
+            order.shippingAddress?.name?.trim() || email || "Customer";
+
+          map[id] = { status, customerName, email };
+        } catch {
+          map[id] = {
+            status: "pending",
+            customerName: "Customer",
+            email: null,
+          };
         }
-
-        const customerName =
-          order.shippingAddress?.name?.trim() ||
-          order.email?.trim() ||
-          "Customer";
-
-        map[id] = { status, customerName };
-      } catch {
-        map[id] = { status: "pending", customerName: "Customer" };
-      }
-    }),
-  );
+      }),
+    );
+  }
 
   return map;
+}
+
+function countCustomersFromMeta(
+  orderIds: string[],
+  metaMap: Record<string, VendorOrderMeta>,
+): number {
+  const emails = new Set<string>();
+  for (const id of new Set(orderIds)) {
+    const meta = metaMap[id];
+    if (!meta || meta.status === "cancelled") continue;
+    if (meta.email) emails.add(meta.email);
+  }
+  return emails.size;
 }
 
 function mixFromStatusMap(
@@ -517,36 +535,6 @@ function mixFromStatusMap(
     else mix.pending += 1;
   }
   return mix;
-}
-
-async function countDistinctCustomers(
-  admin: AdminGraphql,
-  orderIds: string[],
-): Promise<number> {
-  const emails = new Set<string>();
-  await Promise.all(
-    [...new Set(orderIds)].slice(0, 40).map(async (id) => {
-      try {
-        const response = await admin.graphql(
-          `#graphql
-          query vendorReportOrderEmail($id: ID!) {
-            order(id: $id) { email cancelledAt }
-          }`,
-          { variables: { id } },
-        );
-        const json = await response.json();
-        const order = json.data?.order;
-        if (!order || order.cancelledAt) return;
-        const email = String(order.email || "")
-          .trim()
-          .toLowerCase();
-        if (email) emails.add(email);
-      } catch {
-        // ignore
-      }
-    }),
-  );
-  return emails.size;
 }
 
 /** Seller report (attribution-based; ShopifyQL is store-wide). */
@@ -602,11 +590,12 @@ export async function buildVendorReport(
       : null;
 
   const prevOrderIds = [...new Set(prevAttributions.map((a) => a.shopifyOrderId))];
-  const [customers, previousCustomers, statusMap] = await Promise.all([
-    countDistinctCustomers(admin, orderIds),
-    countDistinctCustomers(admin, prevOrderIds),
-    fetchVendorOrderStatusMap(admin, orderIds),
+  const statusMap = await fetchVendorOrderMetaMap(admin, [
+    ...orderIds,
+    ...prevOrderIds,
   ]);
+  const customers = countCustomersFromMeta(orderIds, statusMap);
+  const previousCustomers = countCustomersFromMeta(prevOrderIds, statusMap);
   const customersChangePercent =
     previousCustomers > 0
       ? ((customers - previousCustomers) / previousCustomers) * 100
@@ -636,7 +625,7 @@ export async function buildVendorReport(
     return {
       id: row.id,
       orderName: row.shopifyOrderName || row.shopifyOrderId,
-      customerName: st?.customerName || "Customer",
+      customerName: st?.customerName ?? "Customer",
       itemSummary: firstLineItemSummary(row.lineItemsJson),
       createdAt: row.createdAt.toISOString(),
       status: st?.status ?? "pending",
